@@ -7,6 +7,10 @@ during this research; the phone stayed in stock Android. Follow the
 [recovery requirements](../../docs/recovery.md) and the limited
 [stock restore rehearsal](stock-recovery.md).
 
+Subsequent implementation and build results are recorded separately in the
+[offline Samsung build](build.md); the research observations below retain
+their original scope.
+
 ## Recommended source
 
 - Repository: [omnipha/linux-samsung-s10-exynos9820](https://github.com/omnipha/linux-samsung-s10-exynos9820).
