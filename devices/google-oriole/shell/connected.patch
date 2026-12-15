@@ -1,0 +1,187 @@
+--- a/interface.h
++++ b/interface.h
+@@ -7,7 +7,7 @@
+ #include "wifi.h"
+ #endif
+ 
+-enum { HOME, SKETCH, WATCH, SYSTEM, BATTERY, WIFI, POWER_MENU };
++enum { HOME, SKETCH, WATCH, SYSTEM, BATTERY, WIFI, POWER_MENU, BROWSER, CAMERA };
+ enum { NIGHT=0x101728, WHITE=0xf5f6ff, MIST=0xb3c4de, MINT=0x94efdb,
+        SKY=0xa6c7ff, PEACH=0xffbc9a, PANEL=0x202c44, TOP=400, BOTTOM=1780 };
+ static const uint32_t inks[] = {0x182945, 0xda515c, 0x2d73cb, 0x168577};
+@@ -25,7 +25,7 @@
+     int64_t activity;
+     bool exit, sleeping, ignore, key_down;
+     int suspend_pending;
+-    bool radio_started, domains_prepared;
++    bool radio_started, domains_prepared, rehearsed, wifi_sleep_failed;
+     int64_t suppress_key_until, suspended_ms;
+     char suspend_result[64];
+ #endif
+@@ -761,6 +761,7 @@
+         }
+ #endif
+         wifi_tick(now);
++        app_tick(&u,now);
+ #endif
+         int tick=u.app==WATCH && u.running?100:1000;
+ #ifdef ORIOLE_LIVE
+@@ -818,7 +819,7 @@
+ #endif
+         }
+ #endif
+-        int timeout=50;
++        int timeout=app.waiting?5:50;
+ #ifdef ORIOLE_LIVE
+         if (pad.asleep) timeout=250;
+ #endif
+--- a/live-ui.h
++++ b/live-ui.h
+@@ -1,4 +1,4 @@
+-enum { KEEP_RUNNING, RETURN_ANDROID, SWITCH_OFF, SUSPEND_IDLE, DEEP_SLEEP, TO_FASTBOOT };
++enum { KEEP_RUNNING, RETURN_ANDROID, SWITCH_OFF, SUSPEND_IDLE, DEEP_SLEEP, TO_FASTBOOT, WIFI_TEST };
+ static bool can_poweroff, sleep_available;
+ 
+ static bool battery_ok(const struct battery *b)
+@@ -9,12 +9,28 @@
+ #ifdef ORIOLE_PERMANENT
+ static bool local_online;
+ #endif
++static bool wifi_sleep_ready(const struct ui_state *u,int64_t now)
++{
++    return u->radio_started && !u->wifi_sleep_failed && slot_status==SLOT_ALREADY &&
++        !u->edited && !u->confirm_slot && !u->exit && local_online &&
++        live_ready && sleep_available && battery_ok(&bat) && bat.pct>=80 && bat.wired &&
++        wifi.verified && wifi.ready && wifi.child>0 && join.phase==ONLINE &&
++        join.selected>=0 && join.selected<wifi.count && wifi.count<=MAX_AP &&
++        now>=0 && join.lease_end>now && join.lease_end-now>60000 &&
++        remote.listener<0 && remote.connection<0 && !remote.session && !remote.probe;
++}
++
++static int radio_action(const struct ui_state *u)
++{
++    return u->rehearsed?DEEP_SLEEP:WIFI_TEST;
++}
++
+ static bool can_suspend(const struct ui_state *u)
+ {
+ #ifdef ORIOLE_PERMANENT
+     if (!local_online) return false;
+ #endif
+-    return live_ready && sleep_available && !u->radio_started &&
++    return live_ready && sleep_available && (!u->radio_started || wifi_sleep_ready(u,live_ms())) &&
+         battery_ok(&bat) && bat.pct>=80 && bat.wired;
+ }
+ 
+@@ -80,13 +96,14 @@
+              (long long)(now/3600000),(long long)(now/60000%60),(long long)(now/1000%60));
+     label(74,482,38,MINT,uptime,0);
+     label(74,588,30,MIST,SESSION_NOTE,0);
+-    if (u->action==SUSPEND_IDLE || u->action==DEEP_SLEEP) {
++    if (u->action==WIFI_TEST || u->action==SUSPEND_IDLE || u->action==DEEP_SLEEP) {
++        bool test=u->action==WIFI_TEST;
+         bool deep=u->action==DEEP_SLEEP;
+-        label(540,850,44,WHITE,deep?"Enter deep sleep?":"Suspend to idle?",1);
+-        label(540,950,30,MIST,"Wake with the side button or wait 8 seconds.",1);
+-        label(540,1020,30,MIST,deep?"Experimental. A reset clears this session.":
++        label(540,850,44,WHITE,test?"Rehearse Wi-Fi sleep?":deep?"Enter deep sleep?":"Suspend to idle?",1);
++        label(540,950,30,MIST,test?"Test devices for 5 seconds. Skip firmware sleep.":"Wake with the side button or wait 8 seconds.",1);
++        label(540,1020,30,MIST,(test || deep)?"A reset may lose unsaved work.":
+               "The battery monitor pauses during suspend.",1);
+-        if (can_suspend(u)) button(120,1170,840,deep?"Confirm deep sleep":"Confirm suspend",SKY);
++        if (can_suspend(u)) button(120,1170,840,test?"Confirm rehearsal":deep?"Confirm deep sleep":"Confirm suspend",SKY);
+         button(120,1420,840,"Cancel",PANEL);
+ #ifdef ORIOLE_FASTBOOT_MENU
+     } else if (u->action==TO_FASTBOOT) {
+@@ -120,12 +137,16 @@
+         else label(540,1240,30,MIST,bat.wired?"Unplug USB to enable power off":"Power off unavailable",1);
+         if (sleep_available && live_ready) {
+             button(120,1450,840,"Sleep display",PANEL);
+-            if (can_suspend(u)) {
++            if (can_suspend(u) && u->radio_started)
++                button(120,1690,840,u->rehearsed?"Deep sleep with Wi-Fi":"Rehearse Wi-Fi sleep",SKY);
++            else if (can_suspend(u)) {
+                 button(120,1690,405,"Suspend to idle",MINT);
+                 button(555,1690,405,"Deep sleep",SKY);
+             }
+             else label(540,1780,30,MIST,u->radio_started?
+-                "Suspend unavailable after Wi-Fi starts":"Suspend needs USB power and 80% charge",1);
++                (u->wifi_sleep_failed?"Wi-Fi sleep paused until restart":
++                 remote.listener>=0 || remote.session?"Stop SSH before Wi-Fi sleep":
++                 !bat.wired || bat.pct<80?"Sleep needs USB and 80% charge":"Check Wi-Fi, lease and slot"):"Suspend needs USB power and 80% charge",1);
+             if (*u->suspend_result) label(540,1970,30,SKY,u->suspend_result,1);
+         } else label(540,1540,30,MIST,live_ready?"Sleep unavailable":"Waiting for startup checks",1);
+     }
+@@ -144,7 +165,8 @@
+             u->exit=true;
+ #endif
+ #endif
+-        else if ((u->action==SUSPEND_IDLE || u->action==DEEP_SLEEP) &&
++        else if ((u->radio_started?u->action==radio_action(u):
++                  (u->action==SUSPEND_IDLE || u->action==DEEP_SLEEP)) &&
+                  can_suspend(u) && inside(p,120,1170,840,168)) {
+             u->suspend_pending=u->action;
+             u->sleeping=true;
+@@ -168,6 +190,8 @@
+     if (restart_allowed() && inside(p,120,900,840,168)) u->action=RETURN_ANDROID;
+     else if (unplugged && inside(p,120,1130,840,168)) u->action=SWITCH_OFF;
+     else if (live_ready && sleep_available && inside(p,120,1450,840,168)) u->sleeping=true;
++    else if (u->radio_started && can_suspend(u) && inside(p,120,1690,840,168))
++        u->action=radio_action(u);
+     else if (can_suspend(u) && inside(p,120,1690,405,168)) u->action=SUSPEND_IDLE;
+     else if (can_suspend(u) && inside(p,555,1690,405,168)) u->action=DEEP_SLEEP;
+ }
+@@ -195,6 +219,7 @@
+ 
+ static void request_sleep(struct ui_state *u)
+ {
++    if (viewer(u->app)) { app_close(); u->app=HOME; }
+     lock_pin();
+     u->confirm_slot=false;
+     u->sleeping=true;
+--- a/suspend.h
++++ b/suspend.h
+@@ -193,6 +193,7 @@
+ }
+ 
+ #include "deep-sleep.h"
++#include "connected-sleep.h"
+ 
+ static bool suspend_once(struct ui_state *u,struct pollfd *sources)
+ {
+@@ -203,7 +204,12 @@
+     struct suspend_time span={0};
+     bool entered=false;
+     REQUIRE(live_pulse() && watchdog_ping());
+-    if (request==DEEP_SLEEP) {
++    if (u->radio_started) {
++        if (!connected_cycle(u,sources,request,&span)) {
++            u->wifi_sleep_failed=true;
++            u->rehearsed=false;
++        }
++    } else if (request==DEEP_SLEEP) {
+ #ifdef ORIOLE_CORE_CHECK
+         return false;
+ #else
+--- a/wifi-keys.h
++++ b/wifi-keys.h
+@@ -1,12 +1,17 @@
+ // Shared geometry for the keyboard and touch targets.
+-static const char *key_row(int i)
++static const char *keyboard_row(int i,bool symbols,bool shift)
+ {
+     static const char *const rows[][4]={
+         {"1234567890","qwertyuiop","asdfghjkl","zxcvbnm,."},
+         {"1234567890","QWERTYUIOP","ASDFGHJKL","ZXCVBNM,."},
+         {"!@#$%^&*()","-_=+[]{}:;","'\"/\\|?<>","~\x60.,"},
+     };
+-    return rows[join.symbols?2:join.shift][i];
++    return rows[symbols?2:shift][i];
++}
++
++static const char *key_row(int i)
++{
++    return keyboard_row(i,join.symbols,join.shift);
+ }
+ 
+ static void keyboard(void)

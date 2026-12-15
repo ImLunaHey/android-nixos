@@ -1,0 +1,204 @@
+--- a/check-interface.c
++++ b/check-interface.c
+@@ -5,4 +5,5 @@
+ #define ORIOLE_DISPLAY
+ #ifdef ORIOLE_LIVE
++#define ORIOLE_FAKE_PANEL
+ #define drmModeObjectGetProperties test_drmModeObjectGetProperties
+ #define drmModeGetProperty test_drmModeGetProperty
+--- a/panel-sleep.h
++++ b/panel-sleep.h
+@@ -54,6 +54,11 @@
+ }
+ 
++#include "wake-frame.h"
++
+ static bool panel_commit(bool on)
+ {
++    struct frame_counts before={0};
++    if (!on) REQUIRE(black_frame());
++    else REQUIRE(read_frames(&before));
+     int next=on?1-pad.current:pad.current;
+     REQUIRE(pad.ready && panel_matches(!on,pad.current));
+@@ -65,5 +70,9 @@
+     uint32_t flags=DRM_MODE_ATOMIC_ALLOW_MODESET;
+     if (ok) ok=!drmModeAtomicCommit(pad.drm,req,flags|DRM_MODE_ATOMIC_TEST_ONLY,NULL);
+-    if (ok) ok=!drmModeAtomicCommit(pad.drm,req,flags,NULL);
++    if (ok && !on) ok=display_power("active\n");
++    if (ok) {
++        report(on?"display wake commit":"display sleep commit",0);
++        ok=!drmModeAtomicCommit(pad.drm,req,flags,NULL);
++    }
+     int error=errno;
+     drmModeAtomicFree(req);
+@@ -73,4 +82,8 @@
+     }
+     REQUIRE(panel_matches(on,next));
++    if (on) {
++        REQUIRE(frame_finished(before,"wake frame"));
++        woke_from_idle=from_idle;
++    }
+     pad.current=next;
+     pad.asleep=!on;
+@@ -89,4 +102,5 @@
+     if (!live_ready || !sleep_available || u->exit) return;
+     if (u->sleeping) {
++        report("display wake power",0);
+         u->suspend_pending=false;
+         u->sleeping=false;
+--- a/live-ui.h
++++ b/live-ui.h
+@@ -58,6 +58,6 @@
+ #define RESTART_QUESTION "Leave this live session?"
+ #else
+-#define RESTART_LABEL "Restart to Android"
+-#define RESTART_QUESTION "Return to Android?"
++#define RESTART_LABEL "Restart phone"
++#define RESTART_QUESTION "Leave this live session?"
+ #endif
+ #endif
+@@ -179,6 +179,10 @@
+     for (int i=0;i<SLOTS;i++) active|=t->point[i].active;
+     if (active) u->activity=now;
++    // The launcher and PIN handler can consume the release before interact()
++    // refreshes last[]. Never wait for a second release from a lifted finger.
++    else memset(u->last,0,sizeof(u->last));
+     if (u->sleeping) {
+         if (active && !u->ignore) {
++            report("display wake contact",0);
+             u->suspend_pending=false;
+             u->sleeping=false;
+@@ -196,4 +200,6 @@
+ static void request_sleep(struct ui_state *u)
+ {
++    report("display sleep requested",0);
++    u->masked_at=0;
+     u->sleeping=true;
+     u->dirty=true;
+--- a/interface.h
++++ b/interface.h
+@@ -25,4 +25,5 @@
+     int64_t activity;
+     bool exit, sleeping, ignore, key_down;
++    int64_t masked_at;
+     int suspend_pending;
+     bool radio_started, domains_prepared;
+@@ -414,5 +415,7 @@
+         label(540,2330,30,u->edited?MIST:MINT,u->edited?"Saving Sketch...":storage_status,1);
+ #else
+-    if (u->app==HOME) label(540,2330,30,MIST,sleep_available?
++    if (u->app==HOME && woke_from_idle && sleep_available)
++        label(540,2330,30,MINT,"Idle wake verified",1);
++    else if (u->app==HOME) label(540,2330,30,MIST,sleep_available?
+         "Sleep after 60s   /   Side button to wake":"RAM session   /   Display sleep unavailable",1);
+ #endif
+@@ -755,7 +758,10 @@
+ #ifdef ORIOLE_LIVE
+         if (u.sleeping) {
+-            // Wait for the menu finger to lift before suspending touch.
+-            if (!u.ignore && !pad.asleep) {
+-                if (!panel_commit(false)) {
++            // Hide the previous app even if a held finger delays power-off.
++            // After release, always prime again. The controller may now be idle.
++            if (!pad.asleep && (!u.ignore || !u.masked_at || now-u.masked_at>=15000)) {
++                bool masking=u.ignore && !u.masked_at;
++                if (u.ignore && !masking) u.suspend_pending=false;
++                if (!(masking ? black_frame() : panel_commit(false))) {
+                     REQUIRE(panel_matches(true,pad.current));
+                     u.suspend_pending=false;
+@@ -763,4 +769,6 @@
+                     u.sleeping=false;
+                     u.dirty=true;
++                } else if (masking) {
++                    u.masked_at=now;
+                 } else if (u.suspend_pending) {
+                     // Give FTS time to report its final release events.
+@@ -830,4 +838,5 @@
+                 u.suspend_pending=false;
+                 u.sleeping=false;
++                report("display wake gesture",0);
+                 u.ignore=u.dirty=true;
+                 u.activity=now;
+--- a/check-live.h
++++ b/check-live.h
+@@ -187,4 +187,10 @@
+     assert(!ui.sleeping && !ui.action);
+     fprintf(stderr,"Power key validation, paired presses, wake gesture and uptime passed\n");
++    ui=(struct ui_state){0};
++    ui.last[0].active=true;
++    assert(!wake_gesture(&ui,&ts,100050));
++    request_sleep(&ui);
++    assert(ui.sleeping && !ui.ignore);
++    ui=(struct ui_state){0};
+     check_panel();
+ #if !defined(ORIOLE_PERSIST_CHECK) && (!defined(ORIOLE_TRIAL) || defined(ORIOLE_RETURN_CHECK))
+--- a/check-panel.h
++++ b/check-panel.h
+@@ -5,5 +5,7 @@
+     unsigned tests, commits, changes;
+     uint32_t fb;
+-    bool active, reject, ignore;
++    bool active, reject, ignore, plane_only, idle, stall, missing, stuck;
++    struct frame_counts counts;
++    unsigned primes;
+ } fake;
+ 
+@@ -44,5 +46,6 @@
+         fake.active=val;
+     } else {
+-        assert(id==4 && obj==pad.plane && fake.active && fake.changes==1);
++        fake.plane_only=fake.changes==0;
++        assert(id==4 && obj==pad.plane && (fake.plane_only || (fake.active && fake.changes==1)));
+         assert(val==pad.fb[1-pad.current]);
+         fake.fb=val;
+@@ -54,5 +57,17 @@
+ {
+     assert(req && fd==77 && !data);
++    if (fake.plane_only) {
++        assert(!flags && fake.changes==1 && fake.values[1]);
++        fake.plane_only=false;
++        fake.changes=0;
++        fake.primes++;
++        fake.values[4]=fake.fb;
++        fake.counts.start++;
++        if (!fake.stall) fake.counts.done++;
++        fake.idle=fake.stuck;
++        return 0;
++    }
+     assert(fake.changes==(fake.active?2u:1u));
++    if (!fake.active) assert(!fake.idle && fake.counts.start==fake.counts.done);
+     if (flags==(DRM_MODE_ATOMIC_TEST_ONLY|DRM_MODE_ATOMIC_ALLOW_MODESET)) {
+         fake.tests++;
+@@ -65,8 +80,15 @@
+     if (!fake.ignore) {
+         fake.values[1]=fake.active;
+-        if (fake.active) fake.values[4]=fake.fb;
++        fake.idle=!fake.active;
++        if (fake.active) {
++            fake.values[4]=fake.fb;
++            fake.counts.start++;
++            if (!fake.stall) fake.counts.done++;
++        }
+     }
+     return 0;
+ }
++
++#include "check-frame.h"
+ 
+ static void check_panel(void)
+@@ -83,4 +105,5 @@
+     fake.values[3]=pad.crtc;
+     fake.values[4]=pad.fb[0];
++    check_frames();
+     fake.reject=true;
+     assert(!panel_commit(false) && !pad.asleep && fake.commits==0);
+@@ -90,7 +113,8 @@
+     fake.ignore=false;
+     assert(panel_commit(false) && pad.asleep && !fake.values[1]);
+-    assert(panel_commit(true) && !pad.asleep && pad.current==1 && fake.values[1]);
++    assert(panel_commit(true) && !pad.asleep && pad.current==0 && fake.values[1]);
+     assert(panel_commit(false) && panel_commit(true) && pad.current==0);
+     assert(fake.tests==6 && fake.commits==5);
++    check_idle_wake();
+     fprintf(stderr,"Atomic panel transitions, rejection and readback checks passed\n");
+ }

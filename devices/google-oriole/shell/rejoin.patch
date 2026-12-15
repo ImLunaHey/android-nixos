@@ -1,0 +1,336 @@
+--- a/check-interface.c
++++ b/check-interface.c
+@@ -43,11 +43,13 @@
+ }
+ 
+ #include "check-shell.h"
++#include "check-rejoin.h"
+ 
+ int main(int argc, char **argv)
+ {
+     if (argc==3 && !strcmp(argv[1],"--layout")) return check_layout(argv[2]);
+     check_pin();
++    check_rejoin();
+     if (argc==3 && !strcmp(argv[1],"--board")) {
+         assert(chdir(argv[2])==0);
+         return power_board()?0:1;
+--- a/check-wifi.h
++++ b/check-wifi.h
+@@ -70,11 +70,11 @@
+     wifi.fd=pair[0];
+     const char *expected[]={"ADD_NETWORK","SET_NETWORK 0 ssid 4e6f7274682053746172",
+         "SET_NETWORK 0 proto RSN","SET_NETWORK 0 key_mgmt WPA-PSK",
+-        "SET_NETWORK 0 pairwise CCMP","SET_NETWORK 0 psk \"demo-test\""};
+-    for (int i=0;i<6;i++) assert(send(pair[1],i?"OK\n":"0\n",i?3:2,0)==(i?3:2));
++        "SET_NETWORK 0 pairwise CCMP","SET_NETWORK 0 psk a5b53d6a515f7063087c29c20b779b2dd1975a3cb4109de963ba94288967d931","SELECT_NETWORK 0"};
++    for (int i=0;i<7;i++) assert(send(pair[1],i?"OK\n":"0\n",i?3:2,0)==(i?3:2));
+     strcpy(join.password,"demo-test");
+     assert(configure_network("North Star") && !join.password[0]);
+-    for (int i=0;i<6;i++) {
++    for (int i=0;i<7;i++) {
+         char got[100]={0};
+         assert(recv(pair[1],got,sizeof(got),0)==(int)strlen(expected[i]));
+         assert(!strcmp(got,expected[i]));
+--- a/interface.h
++++ b/interface.h
+@@ -582,6 +582,7 @@
+ #else
+     REQUIRE(user_device() && mount_state(STATE_DEV,&u));
+     pin_init(settings_fd);
++    profile_init(settings_fd);
+     inspect_slot();
+ #endif
+     int64_t save_due=0;
+@@ -737,7 +738,12 @@
+         }
+ #ifdef ORIOLE_WIFI
+ #ifdef ORIOLE_LIVE
+-        if (u.app==WIFI && !u.radio_started) {
++        // Never start a saved network on a pending slot or before the
++        // system and PIN record have been checked. Block suspend first.
++        bool auto_radio=profile.waiting && local_online && live_ready &&
++            (pin.mode==PIN_VERIFY || pin.mode==PIN_OPEN) &&
++            slot_status==SLOT_ALREADY && !u.suspend_pending && !u.sleeping;
++        if ((u.app==WIFI || auto_radio) && !u.radio_started) {
+ #if defined(ORIOLE_NETWORK_UPDATE) || defined(ORIOLE_PERMANENT)
+             if (slot_status!=SLOT_ALREADY) {
+                 wifi.status="Restart after slot verification";
+--- a/wifi-join.h
++++ b/wifi-join.h
+@@ -1,5 +1,4 @@
+-// Only compiled into the interactive join image. No network is provisioned
+-// at boot. The owner has to choose a WPA2 network and press Join.
++// The shell can reconnect one explicitly remembered, previously verified network.
+ #include <net/route.h>
+ 
+ enum join_phase { BROWSE, EDIT, CONNECTING, DHCP, ONLINE, STOPPED };
+@@ -15,6 +14,8 @@
+ #endif
+ } join;
+ 
++#include "remember.h"
++
+ #ifdef ORIOLE_REMOTE
+ #include "network.h"
+ #endif
+@@ -29,6 +30,7 @@
+ static void leave_wifi(void)
+ {
+     clear_password();
++    profile_end();
+ #ifdef ORIOLE_REMOTE
+     network_stop();
+ #endif
+@@ -38,8 +40,9 @@
+         join.dhcp=0;
+     }
+     if (join.phase>=CONNECTING && join.phase!=STOPPED) {
+-        ctrl_ok("DISCONNECT");
+-        ctrl_ok("REMOVE_NETWORK all");
++        bool disconnected=ctrl_ok("DISCONNECT");
++        bool removed=ctrl_ok("REMOVE_NETWORK all");
++        profile.retry=disconnected && removed && wifi.verified && join.phase==CONNECTING;
+     }
+     join.phase=STOPPED;
+ }
+@@ -51,41 +54,57 @@
+     report(reason,0);
+ }
+ 
+-// Send credentials only through the private local control socket.
+-// SSID bytes are hex encoded. The passphrase never enters argv or a file.
++// Only the private control socket receives the network key. Network
++// IDs can increase after a failed association and REMOVE_NETWORK.
+ static bool configure_network(const char *name)
+ {
+-    char reply[24],cmd[128];
+-    char hex[65]={0};
+-    for (int i=0;name[i];i++)
+-        snprintf(hex+i*2,3,"%02x",(unsigned char)name[i]);
+-    snprintf(cmd,sizeof(cmd),"SET_NETWORK 0 ssid %s",hex);
+-    bool ok=command("ADD_NETWORK",reply,sizeof(reply))>0 && !strcmp(reply,"0\n") &&
+-        ctrl_ok(cmd) && ctrl_ok("SET_NETWORK 0 proto RSN") &&
+-        ctrl_ok("SET_NETWORK 0 key_mgmt WPA-PSK") &&
+-        ctrl_ok("SET_NETWORK 0 pairwise CCMP");
+-    snprintf(cmd,sizeof(cmd),"SET_NETWORK 0 psk \"%s\"",join.password);
++    struct wifi_record *r=profile.automatic?&profile.stored:&profile.session;
++    bool ready=profile.automatic?(profile.present && !strcmp(name,r->name)):
++        profile_prepare(name,join.password);
+     clear_password();
+-    if (ok) ok=ctrl_ok(cmd);
+-    explicit_bzero(cmd,sizeof(cmd));
+-    return ok;
++    if (!ready) return false;
++    char reply[24],cmd[128],hex[65];
++    int n=command("ADD_NETWORK",reply,sizeof(reply));
++    if (n<2 || n>10 || reply[n-1]!='\n' || strspn(reply,"0123456789")!=(size_t)n-1) return false;
++    reply[n-1]=0;
++    sodium_bin2hex(hex,sizeof(hex),(const unsigned char *)name,strlen(name));
++    snprintf(cmd,sizeof(cmd),"SET_NETWORK %s ssid %s",reply,hex);
++    if (!ctrl_ok(cmd)) return false;
++    const char *params[]={"proto RSN","key_mgmt WPA-PSK","pairwise CCMP"};
++    for (int i=0;i<3;i++) {
++        snprintf(cmd,sizeof(cmd),"SET_NETWORK %s %s",reply,params[i]);
++        if (!ctrl_ok(cmd)) return false;
++    }
++    sodium_bin2hex(hex,sizeof(hex),r->key,sizeof(r->key));
++    snprintf(cmd,sizeof(cmd),"SET_NETWORK %s psk %s",reply,hex);
++    sodium_memzero(hex,sizeof(hex));
++    bool ok=ctrl_ok(cmd);
++    sodium_memzero(cmd,sizeof(cmd));
++    if (!ok) return false;
++    snprintf(cmd,sizeof(cmd),"SELECT_NETWORK %s",reply);
++    return ctrl_ok(cmd);
+ }
+ 
+ static void start_join(void)
+ {
+-    if (join.phase!=EDIT || strlen(join.password)<8) return;
++    if (profile.automatic) {
++        if (profile_match()!=join.selected || join.selected<0) return;
++    } else if (join.phase!=EDIT || strlen(join.password)<8) return;
++    profile.waiting=profile.retry=false;
+     join.phase=CONNECTING;
+-    if (!wifi.verified || !wifi.list[join.selected].personal || !check_uk(&wifi.region)) {
++    if (!wifi.verified || join.selected<0 || join.selected>=wifi.count ||
++        !wifi.list[join.selected].personal || !check_uk(&wifi.region)) {
+         wifi.verified=false;
+         join_failed("GB unconfirmed - join off");
+         return;
+     }
+-    if (!configure_network(wifi.list[join.selected].name) || !ctrl_ok("SELECT_NETWORK 0")) {
++    if (!configure_network(wifi.list[join.selected].name)) {
+         join_failed("Wi-Fi setup failed");
+         return;
+     }
+-    wifi.status="Connecting";
+-    report("Wi-Fi join requested",0);
++    profile.connect_until=live_ms()+20000;
++    wifi.status=profile.automatic?"Reconnecting":"Connecting";
++    report(profile.automatic?"Wi-Fi saved join requested":"Wi-Fi join requested",0);
+ }
+ 
+ static bool ipv4(const char *s,struct sockaddr_in *out)
+@@ -207,7 +226,8 @@
+         return;
+     }
+     if (!authenticated(state,wifi.list[join.selected].name)) {
+-        if (join.phase!=CONNECTING || strstr(state,"wpa_state=COMPLETED"))
++        if (join.phase!=CONNECTING || live_ms()>=profile.connect_until ||
++            strstr(state,"wpa_state=COMPLETED"))
+             join_failed("Connection unconfirmed");
+         return;
+     }
+@@ -257,7 +277,7 @@
+         }
+ #endif
+         join.phase=ONLINE;
+-        wifi.status="Connected";
++        wifi.status=profile.automatic?"Reconnected":"Connected";
+         report("Wi-Fi IPv4 address and route verified",0);
+     }
+ }
+--- a/wifi-keys.h
++++ b/wifi-keys.h
+@@ -22,7 +22,7 @@
+         snprintf(count,sizeof(count),"%u / 63",(unsigned)n);
+         label(976,708,30,MIST,count,2);
+     }
+-    label(72,861,30,MIST,"Shift capitalises the next letter. Nothing is saved.",0);
++    label(72,861,30,MIST,"Join first, then choose whether to remember.",0);
+     for (int row=0;row<4;row++) {
+         const char *keys=key_row(row);
+         int nkeys=strlen(keys),x=540-51*nkeys,y=932+160*row;
+--- a/wifi-ui.h
++++ b/wifi-ui.h
+@@ -1,4 +1,17 @@
+-// The initial radio check never associates. Only the local display sees SSIDs.
++// Root-only persistence is opt-in after authentication and a valid lease.
++static void profile_button(void)
++{
++    if (profile.can_save && join.phase==ONLINE)
++        button(60,1810,960,profile.present?"Replace saved Wi-Fi":"Remember on boot",SKY);
++    else if (profile.present || profile.invalid)
++        button(60,1810,960,"Forget saved Wi-Fi",PANEL);
++}
++
++static void forget_profile(void)
++{
++    wifi.status=profile_forget()?"Saved Wi-Fi forgotten":"Forget failed";
++}
++
+ 
+ #ifdef ORIOLE_JOIN
+ #include "wifi-keys.h"
+@@ -10,6 +23,10 @@
+     if (join.phase==EDIT) { keyboard(); return; }
+ #endif
+     label(72,431,44,MINT,wifi.status,0);
++    if (join.phase==BROWSE && (profile.present || profile.invalid)) {
++        box(708,205,302,122,54,PANEL);
++        label(859,280,30,PEACH,"Forget saved",1);
++    }
+ #ifdef ORIOLE_JOIN
+     if (join.phase>=CONNECTING) {
+         label(72,534,30,WHITE,wifi.list[join.selected].name,0);
+@@ -25,12 +42,16 @@
+             label(1000,1530,38,MINT,remote.ssh?remote.ssh:"Off",2);
+             button(60,1590,960,remote.listener<0?"Start SSH":"Stop SSH",
+                    remote.listener<0?MINT:PEACH);
+-            label(72,1840,30,MIST,"Paired key only   /   Local network",0);
+-            label(72,1920,30,MIST,"This session ends at restart or lease expiry.",0);
++            profile_button();
++            label(540,2028,30,MIST,profile.can_save?"One network. Key stored unencrypted.":
++                  profile.present?"Auto-connect on boot. SSH stays manual.":"Wi-Fi lasts this session only.",1);
+             return;
+ #endif
+         }
+-        label(72,1160,30,MIST,"Network settings disappear at restart.",0);
++        if (join.phase==STOPPED) {
++            if (profile.retry) button(60,1200,960,"Choose network",SKY);
++            profile_button();
++        }
+         return;
+     }
+     if (wifi.verified) label(72,501,30,MIST,"GB verified   /   Tap a WPA2 network to join",0);
+@@ -64,6 +85,12 @@
+ #ifdef ORIOLE_JOIN
+ #ifdef ORIOLE_REMOTE
+     if (join.phase==ONLINE) {
++        if (inside(p,60,1810,960,168)) {
++            if (profile.can_save) {
++                if (!check_uk(&wifi.region)) wifi.status="Save blocked by region";
++                else wifi.status=profile_save()?"Saved for boot":"Wi-Fi save failed";
++            } else if (profile.present || profile.invalid) forget_profile();
++        }
+         if (inside(p,60,1160,960,168)) check_internet();
+         if (inside(p,60,1590,960,168)) {
+             if (remote.listener>=0) stop_ssh();
+@@ -72,10 +99,24 @@
+         return;
+     }
+ #endif
++    if (join.phase==STOPPED) {
++        if ((profile.present || profile.invalid) && inside(p,60,1810,960,168)) forget_profile();
++        if (profile.retry && inside(p,60,1200,960,168)) {
++            profile.retry=false;
++            join.phase=BROWSE;
++            wifi.status="Choose a network";
++        }
++        return;
++    }
+     if (join.phase>=CONNECTING) return;
++    if (join.phase==BROWSE && (profile.present || profile.invalid) && inside(p,708,205,302,122)) {
++        forget_profile();
++        return;
++    }
+     if (join.phase==EDIT) { key_tap(p); return; }
+     for (int i=0;i<AP_PAGE && i+wifi.page<wifi.count;i++)
+         if (inside(p,60,570+i*196,960,174) && wifi.list[i+wifi.page].personal && wifi.verified) {
++            profile.waiting=false;
+             join.selected=i+wifi.page;
+             join.phase=EDIT;
+             return;
+--- a/wifi.h
++++ b/wifi.h
+@@ -1,4 +1,4 @@
+-// CP1A.260305.018, GB7N6 only. Keep network names in RAM and on screen.
++// CP1A.260305.018, GB7N6 only. Never log network names or keys.
+ #include <sys/socket.h>
+ #include <sys/un.h>
+ #include <sys/wait.h>
+@@ -196,6 +196,7 @@
+     }
+     wifi.status="Looking for networks";
+     wifi.scanned=true;
++    if (profile.waiting) profile.scan_until=live_ms()+15000;
+     report("Wi-Fi discovery requested",0);
+     return true;
+ }
+@@ -239,12 +240,25 @@
+         request_scan();
+         return;
+     }
+-    if (!wifi.count) {
++    if (profile.waiting && now>=profile.scan_until) {
++        profile.waiting=false;
++        wifi.status="Saved Wi-Fi not found";
++    }
++    if (!wifi.count || profile.waiting) {
+         char buf[8192];
+         if (command("SCAN_RESULTS",buf,sizeof(buf))<=0) return;
+         wifi.count=networks(buf,wifi.list);
++        if (wifi.page>=wifi.count) wifi.page=0;
+         if (wifi.count) {
+             if (!check_uk(&wifi.region)) { block_scans(); return; }
++            int selected=profile_match();
++            if (selected>=0) {
++                join.selected=selected;
++                profile.automatic=true;
++                start_join();
++                return;
++            }
++            if (profile.waiting) return;
+             wifi.status="Nearby networks";
+             report("Wi-Fi networks found",0);
+         }

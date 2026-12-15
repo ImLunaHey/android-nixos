@@ -1,0 +1,95 @@
+--- a/interface.h
++++ b/interface.h
+@@ -114,6 +114,8 @@
+         dot(s,x+dx*i/steps,y+dy*i/steps,r,color);
+ }
+ 
++static int clip_left,clip_top,clip_right=WIDTH,clip_bottom=HEIGHT;
++
+ static void label(int x, int y, int size, uint32_t col, const char *str, int align)
+ {
+     const struct glyph *font=glyphs30;
+@@ -133,7 +135,7 @@
+         for (int j=0; j<g.height; j++)
+             for (int i=0; i<g.width; i++,a++) {
+                 int yy=y+g.top+j;
+-                if (*a && (unsigned)(x+i)<WIDTH && (unsigned)yy<HEIGHT)
++                if (*a && x+i>=clip_left && x+i<clip_right && yy>=clip_top && yy<clip_bottom)
+                     frame[yy][x+i]=0xff000000 | blend(frame[yy][x+i],col,*a);
+             }
+         x+=g.advance;
+@@ -339,6 +339,7 @@
+ 
+ #ifdef ORIOLE_LIVE
+ #include "watchdog.h"
++#include "desktop.h"
+ #include "live-ui.h"
+ #include "panel-sleep.h"
+ #include "suspend.h"
+@@ -353,6 +354,7 @@
+     (void)end;
+ #endif
+     rect(&screen,0,0,WIDTH,HEIGHT,NIGHT);
++    if (shell_render(u,now)) return;
+     if (u->app==HOME) home();
+     else {
+         const char *titles[]={"","Sketch","Stopwatch","System","Battery","Wi-Fi","Power"};
+@@ -435,7 +437,7 @@
+ static void interact(struct ui_state *u, struct touches *t, int64_t now)
+ {
+ #ifdef ORIOLE_LIVE
+-    if (wake_gesture(u,t,now)) return;
++    if (wake_gesture(u,t,now) || shell_input(u,t,now)) return;
+ #endif
+     bool handled=false;
+     for (int i=0; i<SLOTS; i++) {
+@@ -577,6 +579,7 @@
+     }
+ #else
+     REQUIRE(user_device() && mount_state(STATE_DEV,&u));
++    pin_init(settings_fd);
+     inspect_slot();
+ #endif
+     int64_t save_due=0;
+@@ -788,12 +791,14 @@
+ #if defined(ORIOLE_INSTALLED) || defined(ORIOLE_ACK_TRIAL)
+ #ifdef ORIOLE_PERMANENT
+             local_online=!access("/run/oriole-online",F_OK);
++            if (local_online && !u.sleeping && !u.exit && access("/run/oriole-activating",F_OK))
++                refresh_pages(&u,"/run/current-system/etc/oriole/layout",true);
+ #endif
+             if (!guard_since) guard_since=now;
+             bool commit=u.confirm_slot && slot_status==SLOT_PLAN;
+             u.confirm_slot=false;
+             if (slot_status==SLOT_WAIT || slot_status==SLOT_PLAN) {
+-                bool ready=slot_ready(&u,now,guard_since) && sleep_available &&
++                bool ready=pin.mode==PIN_OPEN && slot_ready(&u,now,guard_since) && sleep_available &&
+                     !pad.asleep && battery_ok(&bat) && bat.pct>=80 && bat.wired;
+ #ifdef ORIOLE_PERMANENT
+                 ready=ready && !access("/run/oriole-online",F_OK);
+--- a/live-ui.h
++++ b/live-ui.h
+@@ -195,6 +195,8 @@
+ 
+ static void request_sleep(struct ui_state *u)
+ {
++    lock_pin();
++    u->confirm_slot=false;
+     u->sleeping=true;
+     u->dirty=true;
+     u->action=KEEP_RUNNING;
+--- a/check-interface.c
++++ b/check-interface.c
+@@ -42,8 +42,12 @@
+     if (save) assert(fwrite(frame,1,sizeof(frame),stdout)==sizeof(frame));
+ }
+ 
++#include "check-shell.h"
++
+ int main(int argc, char **argv)
+ {
++    if (argc==3 && !strcmp(argv[1],"--layout")) return check_layout(argv[2]);
++    check_pin();
+     if (argc==3 && !strcmp(argv[1],"--board")) {
+         assert(chdir(argv[2])==0);
+         return power_board()?0:1;
