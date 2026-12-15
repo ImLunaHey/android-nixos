@@ -15,8 +15,8 @@ stock Recovery to reset Android data. The starting system was stock.
 A later [installed trial](../devices/google-oriole/inspection.md#installed-boot-trial-2026-12-13)
 returned to Android by restoring only Google's boot image with Android
 userdata intact. One attempt to reach Fastboot instead started NixOS
-again. The full factory script, recovery with both proposed partitions
-replaced and Samsung recovery remain unverified. A subsequent
+again. The full factory script and recovery with both proposed partitions
+replaced remain unverified. A subsequent
 [one-time Fastboot request](../devices/google-oriole/fastboot-return.md)
 worked twice from RAM on an already successful slot and once from a
 [pending installed slot](../devices/google-oriole/inspection.md#installed-fastboot-return-2026-12-13)
@@ -142,6 +142,18 @@ strategy for a device whose recovery/boot images have been replaced.
 Source: [Google factory images and slot warnings](https://developers.google.com/android/images).
 
 ## Galaxy S10+ SM-G975F specifics
+
+The [15 December 2026 stock rehearsal](../devices/samsung-beyond2lte/stock-recovery.md)
+passed on this Mac: physical Download Mode entry and host communication,
+ten explicit same-build stock OS partitions restored, then Android startup,
+Settings, nearby Wi-Fi discovery and camera preview confirmed. Manufacturer
+bootloaders, modem, PIT and identity/calibration partitions were preserved.
+Android still reports locked/green and warranty bit zero. No deliberate
+userdata wipe was performed. Recovery from NixOS or changed userdata remains
+untested, and the private rehearsal wrapper uses Android for preparatory
+checks. An OS-independent readiness procedure is still required for emergency
+recovery. Download Mode reported `KG: Prenormal`; custom boot work is gated
+on resolving that state and separately authorizing any unlock or fuse change.
 
 Prepare a stock restore through Samsung Download Mode using firmware for
 SM-G975F, the appropriate regional/carrier configuration and an accepted

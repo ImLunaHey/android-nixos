@@ -24,11 +24,12 @@ established. The current `oriole-shell` source also includes
 and the display correction. The combined source is not a verified installed
 release. Onboard camera capture has not been demonstrated.
 
-The Samsung is now available for inspection. On 15 December 2026 an
-authorized, read-only ADB inspection confirmed SM-G975F with Exynos 9820,
-Android 12 and firmware `G975FXXSGHWC2`. Android reports a locked bootloader
-and green verified boot. There is no Samsung kernel selection, NixOS build
-output, verified native boot or tested recovery path.
+The Samsung SM-G975F completed a [same-build stock OS restore
+rehearsal](devices/samsung-beyond2lte/stock-recovery.md) on 15 December 2026
+using this Mac and firmware `G975FXXSGHWC2`. Android 12 boots with a locked
+bootloader, green verified boot and warranty bit zero. Settings, nearby Wi-Fi
+discovery and camera preview work. There is no Samsung kernel selection,
+NixOS build output or verified native boot; recovery from NixOS remains untested.
 
 ## Recorded Pixel milestones
 
@@ -121,8 +122,11 @@ Preserve manufacturer bootloaders and partition tables; establish an off-device
 stock restore kit and test recovery before flashing NixOS. The [Pixel 6
 rehearsal](devices/google-oriole/inspection.md) succeeded with intact stock
 recovery. A stock reset also returned the Pixel to Android Welcome
-after replacing only userdata with ext4. The full Pixel factory script,
-recovery after replacing both targets and Samsung recovery remain untested.
+after replacing only userdata with ext4. The full Pixel factory script
+and recovery after replacing both targets remain untested. The Samsung
+[stock OS rehearsal](devices/samsung-beyond2lte/stock-recovery.md) passed from
+locked stock Android with userdata retained; recovery from NixOS or changed
+userdata remains untested.
 
 Restoring Android does not guarantee restoration of all original security state:
 the S10+'s Knox fuse can be permanently tripped by a custom kernel. There is no
@@ -170,8 +174,8 @@ Changes to `main` go through PRs and squash merges use the PR title.
 ## Porting milestones
 
 The Pixel has completed several of these steps in the recorded experiments;
-Samsung remains at device inspection. Recovery and hardware verification
-must be established separately for each phone.
+Samsung has completed device inspection and a limited stock restore rehearsal.
+Recovery and hardware verification must be established separately for each phone.
 
 1. Record each device's exact model, bootloader state and firmware version;
    prepare its stock restore kit and document irreversible changes.
