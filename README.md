@@ -24,10 +24,11 @@ established. The current `oriole-shell` source also includes
 and the display correction. The combined source is not a verified installed
 release. Onboard camera capture has not been demonstrated.
 
-The Samsung is now available for inspection. On 15 December 2026 the Mac
-detected a Samsung Android USB device, but ADB did not list it. The exact
-model and firmware still need confirmation. There is no Samsung kernel
-selection, NixOS build output, verified native boot or tested recovery path.
+The Samsung is now available for inspection. On 15 December 2026 an
+authorized, read-only ADB inspection confirmed SM-G975F with Exynos 9820,
+Android 12 and firmware `G975FXXSGHWC2`. Android reports a locked bootloader
+and green verified boot. There is no Samsung kernel selection, NixOS build
+output, verified native boot or tested recovery path.
 
 ## Recorded Pixel milestones
 
