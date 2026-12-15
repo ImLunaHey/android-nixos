@@ -11,6 +11,9 @@
         "aarch64-darwin"
       ];
       base = import ./modules/base.nix;
+      beyond2lte = nixpkgs.lib.nixosSystem {
+        modules = [ base ./devices/samsung-beyond2lte/ram.nix ];
+      };
       oriole = nixpkgs.lib.nixosSystem {
         modules = [ base ./devices/google-oriole/ram.nix ];
       };
@@ -79,9 +82,12 @@
         });
 
       nixosConfigurations.oriole-ram = oriole;
+      nixosConfigurations.beyond2lte-ram = beyond2lte;
       nixosConfigurations.oriole-full = full;
       nixosConfigurations.oriole-permanent = localFull;
       packages.aarch64-linux = {
+        beyond2lte-kernel = beyond2lte.config.boot.kernelPackages.kernel;
+        beyond2lte-lab = beyond2lte.config.system.build.beyond2lteLab;
         oriole-check-layout = layoutCheck;
         oriole-shell = import ./devices/google-oriole/shell/package.nix {
           pkgs = arm;

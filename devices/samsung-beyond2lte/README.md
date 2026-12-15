@@ -5,8 +5,8 @@
 - Codename: `beyond2lte`.
 - SoC: Samsung Exynos 9820.
 - Architecture: AArch64.
-- Project status: stock restore baseline tested; native kernel source recommended
-  for an offline build, with no Samsung NixOS build or native boot yet verified.
+- Project status: stock restore baseline tested; the native kernel and NixOS
+  RAM-root bundle passed offline build checks. Native hardware boot is unverified.
 - Recovery status: physical Download Mode and same-build stock OS restore tested;
   recovery from NixOS or changed userdata remains untested.
 
@@ -16,7 +16,9 @@ regional match, host-tool review, successful Android/hardware checks and limits.
 The [native kernel research](kernel-research.md) recommends a pinned Omnipha
 Exynos 9820 source tree for the first offline NixOS build. It records the
 secondary U-Boot/UEFI path, required configuration changes, reported hardware
-support and the remaining 8 GB board/recovery checks. No custom boot is authorized.
+support and the remaining 8 GB board/recovery checks. The
+[offline build record](build.md) documents the Nix targets, configuration,
+artifact checks and limitations. No custom boot is authorized.
 
 ## Read-only inspection, 15 December 2026
 

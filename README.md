@@ -28,10 +28,12 @@ The Samsung SM-G975F completed a [same-build stock OS restore
 rehearsal](devices/samsung-beyond2lte/stock-recovery.md) on 15 December 2026
 using this Mac and firmware `G975FXXSGHWC2`. Android 12 boots with a locked
 bootloader, green verified boot and warranty bit zero. Settings, nearby Wi-Fi
-discovery and camera preview work. [Native kernel research](devices/samsung-beyond2lte/kernel-research.md)
-recommends a pinned Omnipha Exynos 9820 tree for an offline NixOS build.
-There is no Samsung NixOS build output or verified native boot; recovery from
-NixOS remains untested.
+discovery and camera preview work. The [offline Samsung build](devices/samsung-beyond2lte/build.md)
+packages the pinned Omnipha kernel, exact board DTB, matching modules and a
+NixOS RAM root. The full bundle passed offline build checks. Storage transports
+and radios are disabled in this lab target.
+Android boot packaging, native hardware boot and recovery from NixOS remain
+unverified.
 
 ## Recorded Pixel milestones
 
@@ -142,8 +144,8 @@ absolute guarantee of recovery from every hardware or flashing failure.
 
 Each port composes the shared module with its own kernel, device tree,
 firmware, initrd, boot-image format and storage configuration. There is no
-universal phone image. The existing hardware outputs target the Pixel;
-Samsung implementation is pending.
+universal phone image. Pixel hardware results and Samsung offline artifacts
+have separate validation records; the Samsung bundle is not a flashable image.
 
 Mobile NixOS is a candidate library for boot and image generation. Existing
 postmarketOS device work can supply kernel patches and hardware knowledge.
@@ -165,7 +167,8 @@ The development shell provides Git, the device-tree compiler and Android
 platform tools. The latter are host utilities for device investigation; their
 presence does not imply an Android runtime or Samsung fastboot support.
 
-See the [Pixel build and QEMU instructions](devices/google-oriole/README.md).
+See the [Pixel build and QEMU instructions](devices/google-oriole/README.md)
+and [Samsung offline build instructions](devices/samsung-beyond2lte/build.md).
 Building requires an ARM64 Linux builder. The development shell supports ARM64
 macOS and ARM64 or x86-64 Linux. The pinned Nixpkgs dropped Intel macOS.
 
@@ -177,7 +180,7 @@ Changes to `main` go through PRs and squash merges use the PR title.
 
 The Pixel has completed several of these steps in the recorded experiments;
 Samsung has completed device inspection, a limited stock restore rehearsal
-and native kernel source research.
+and native kernel source research, followed by a validated offline RAM-root build.
 Recovery and hardware verification must be established separately for each phone.
 
 1. Record each device's exact model, bootloader state and firmware version;
