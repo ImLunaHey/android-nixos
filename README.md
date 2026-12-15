@@ -2,10 +2,35 @@
 
 An independent project to run NixOS natively on the Google Pixel 6 and Samsung
 Galaxy S10+ SM-G975F. The intended running system is Linux, NixOS and systemd,
-with a mobile interface selected later. Android userspace is not part of the
+with an experimental native touchscreen interface on the Pixel. Android userspace is not part of the
 design; device bootloaders and necessary hardware firmware remain separate.
 
-## Status
+## Current status
+
+The latest recorded Pixel hardware results are from 13 December 2026.
+The installed system runs persistent NixOS stage 2 with a
+[configurable launcher and PIN screen](devices/google-oriole/shell/README.md),
+[opt-in saved Wi-Fi reconnection](devices/google-oriole/shell/reconnect.md),
+and persistent Tailscale state. Local SSH still needs an on-screen tap.
+The PIN is a touchscreen lock; storage remains unencrypted.
+
+**Known fault:** the installed Pixel suffered a
+[display-wake reset](devices/google-oriole/display-wake-reset.md).
+A display-only correction passed offline checks and one owner-confirmed
+idle wake in a RAM trial. That session later returned to Fastboot for an
+unknown reason; long-term stability and an installed correction are not
+established. The current `oriole-shell` source also includes
+[browser, camera and connected-sleep extensions](devices/google-oriole/shell/connected.md)
+and the display correction. The combined source is not a verified installed
+release. Onboard camera capture has not been demonstrated.
+
+The Samsung is now available for inspection. On 15 December 2026 an
+authorized, read-only ADB inspection confirmed SM-G975F with Exynos 9820,
+Android 12 and firmware `G975FXXSGHWC2`. Android reports a locked bootloader
+and green verified boot. There is no Samsung kernel selection, NixOS build
+output, verified native boot or tested recovery path.
+
+## Recorded Pixel milestones
 
 The Pixel 6 now boots [NixOS stage 2](devices/google-oriole/permanent.md)
 from internal storage on Google's 6.1.145 kernel. The owner confirmed
@@ -79,7 +104,8 @@ WPA2 network, obtained an IPv4 address via DHCP and installed a default
 route. The [installed networking update](devices/google-oriole/network.md)
 preserved Sketch and ink across two boots. The Pixel verified internet
 access and a Mac opened an interactive non-root SSH shell over Wi-Fi.
-Join Wi-Fi and enable SSH on the phone after each restart.
+These earlier builds require joining Wi-Fi and enabling SSH after each
+restart. The later installed shell can remember one network, as described above.
 The [USB serial test](devices/google-oriole/usb.md) still
 times out. The diskless NixOS build boots in ARM64 QEMU. The Galaxy S10+
 has no verified native boot.
@@ -108,9 +134,10 @@ absolute guarantee of recovery from every hardware or flashing failure.
 - `modules/base.nix`: shared NixOS settings.
 - `devices/`: hardware research, device configurations and diagnostics.
 
-Each port will compose the shared module with its own kernel, device tree,
+Each port composes the shared module with its own kernel, device tree,
 firmware, initrd, boot-image format and storage configuration. There is no
-universal phone image. UI configuration can be shared once basic boot works.
+universal phone image. The existing hardware outputs target the Pixel;
+Samsung implementation is pending.
 
 Mobile NixOS is a candidate library for boot and image generation. Existing
 postmarketOS device work can supply kernel patches and hardware knowledge.
@@ -136,7 +163,15 @@ See the [Pixel build and QEMU instructions](devices/google-oriole/README.md).
 Building requires an ARM64 Linux builder. The development shell supports ARM64
 macOS and ARM64 or x86-64 Linux. The pinned Nixpkgs dropped Intel macOS.
 
-## First milestones
+Commit messages and PR titles use Conventional Commits. The required
+`Validate PR title` check runs on PR creation, title edits and new commits.
+Changes to `main` go through PRs and squash merges use the PR title.
+
+## Porting milestones
+
+The Pixel has completed several of these steps in the recorded experiments;
+Samsung remains at device inspection. Recovery and hardware verification
+must be established separately for each phone.
 
 1. Record each device's exact model, bootloader state and firmware version;
    prepare its stock restore kit and document irreversible changes.

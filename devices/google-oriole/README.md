@@ -4,6 +4,25 @@ See [local NixOS stage 2](permanent.md) for persistent system and user
 packages, or [temporary stage 2](full.md) for a RAM-only session. The
 hardware builds use the Google kernel supplied with CP1A.260305.018.
 
+## Current hardware status
+
+The latest recorded installed build runs NixOS stage 2 with persistent
+packages, home and Sketch data. The [native shell](shell/README.md) adds
+a configurable launcher and a six-digit PIN; [saved Wi-Fi](shell/reconnect.md)
+reconnected before unlock after a restart. Tailscale retained its identity.
+Local SSH remains opt-in after each boot. Storage is unencrypted and the
+PIN does not protect it against physical access.
+
+**Known fault:** the installed Wi-Fi shell
+[reset during display wake](display-wake-reset.md). A display-only fix has
+offline checks and one successful idle-wake observation in a RAM trial,
+but the trial's later return to Fastboot is unexplained. An installed fix
+and long-term stability have not been verified. The current `oriole-shell`
+output also includes [application and connected-sleep changes](shell/connected.md)
+that have not been demonstrated on the phone; onboard camera capture is pending.
+
+## Device and earlier hardware tests
+
 - Device: Pixel 6 (not Pixel 6 Pro or 6a).
 - Codename: `oriole`.
 - SoC: Google Tensor GS101.
@@ -28,8 +47,9 @@ resumed on the Pixel after about eight seconds. A later
 after the non-USB power domains synchronized. In the
 [interactive trial](inspection.md#interactive-deep-sleep-trial-2026-12-13),
 the display woke automatically after about 7–8 seconds and touch worked.
-The session has no fixed deadline. The full NixOS image
-has only run in QEMU.
+The live session has no fixed deadline. The separate upstream-kernel
+`oriole-lab` image has only run in QEMU; Google's stock-kernel stage 2
+builds have run on the phone both from RAM and internal storage.
 
 Google documents booting the Pixel 6 to a shell with upstream Linux drivers.
 That is a starting point for boot work, not evidence that every phone peripheral
@@ -37,10 +57,13 @@ works. Compare the GS101 patches used by postmarketOS if a driver is missing.
 
 ## Installed system
 
-The [combined installation](combined.md) booted twice from slot A and
-restored Sketch and ink on the second boot. The phone was left running
-NixOS stage 1. The volume is unencrypted. Recovery after changing both
-partitions remains untested.
+The [permanent stage 2 installation](permanent.md) superseded the earlier
+[combined stage 1 installation](combined.md). Signed system switches and
+rollback worked over paired SSH, and a switched generation survived a
+normal restart. Later boot-only shell updates verified the PIN, saved
+Wi-Fi and persistent Tailscale state. The original bootstrap and signed
+deployment contract remain relevant to those upgrades. Recovery after
+changing both boot and userdata remains untested.
 
 ## Build and test on the host
 
@@ -104,7 +127,8 @@ and mounts only devtmpfs, proc and sysfs. No shell listens on USB.
 
 The roughly 27 MiB probe leaves room for further work. Device tree handoff,
 vendor boot compatibility, temporary boot support, USB, poweroff and charging
-still need hardware validation. File size alone cannot establish compatibility.
+still need hardware validation for this upstream-kernel probe. The stock-kernel
+hardware results above do not validate it. File size alone cannot establish compatibility.
 
 References:
 
