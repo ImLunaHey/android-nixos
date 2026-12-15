@@ -3,6 +3,14 @@
 Build an independent native NixOS project for Pixel 6 (`oriole`) and Galaxy S10+
 SM-G975F (`beyond2lte`). Android userspace is not part of the target system.
 
+## Contributions
+
+Use Conventional Commits for commit messages and pull request titles, for
+example `feat(oriole): add display support` or `ci: validate PR titles`.
+The `Validate PR title` workflow check accepts `feat`, `fix`, `docs`, `style`,
+`refactor`, `perf`, `test`, `build`, `ci`, `chore` and `revert`, with an optional
+scope and `!` for breaking changes. Use the PR title for squash merge commits.
+
 ## Recoverability
 
 The owner requires a path back to stock Android on both phones. Read
