@@ -5,8 +5,12 @@
 - Codename: `beyond2lte`.
 - SoC: Samsung Exynos 9820.
 - Architecture: AArch64.
-- Project status: hardware available for inspection; no kernel selected or image tested.
-- Recovery status: unverified; Download Mode and stock restore rehearsal pending.
+- Project status: stock restore baseline tested; no native kernel selected or NixOS image tested.
+- Recovery status: physical Download Mode and same-build stock OS restore tested;
+  recovery from NixOS or changed userdata remains untested.
+
+See the [stock recovery rehearsal](stock-recovery.md) for the exact firmware,
+regional match, host-tool review, successful Android/hardware checks and limits.
 
 ## Read-only inspection, 15 December 2026
 
@@ -25,24 +29,27 @@ recorded here.
 | Android | 12 |
 | Build | `SP1A.210812.016.G975FXXSGHWC2` |
 | Bootloader | `G975FXXSGHWC2` |
+| CSC / region | `G975FOVFGHVK1` / `VOD`, UK (`GB`) |
 | Security patch | 2023-03-01 |
 | Lock properties | `ro.boot.flash.locked=1`, `ro.boot.vbmeta.device_state=locked` |
 | Verified boot | `green` |
 | Warranty property | `ro.boot.warranty_bit=0` |
 | Battery | 86%, USB powered, 4227 mV, 27.6 °C |
 
-These are Android-reported observations. Download Mode lock, warranty and
-rollback information have not been independently inspected. The product
-string alone does not establish the exact stock restore package or CSC.
+These are the initial Android-reported observations. The subsequent
+[Download Mode inspection](stock-recovery.md#download-mode-observations)
+independently confirmed lock, warranty and rollback information. The stock
+kit matches the inspected build and regional CSC.
 
 The owner reports a damaged screen: the display is visible and touch mostly
-works. Confirm that recovery/download prompts can be read and operated
-before relying on those paths. Authorized ADB communication now works.
+works. Physical Download Mode entry, readable prompts and return to Android
+have since been demonstrated. Authorized ADB communication works.
 
-Next, establish the compatible off-device stock firmware kit, exact restore
-procedure and physical recovery/download entry before any experiment.
 This inspection read only targeted system properties and battery status;
-it did not reboot, unlock, flash or write to the phone.
+it did not reboot, unlock, flash or write to the phone. The later stock restore
+is recorded separately. Android subsequently booted with the same firmware,
+locked state, green verified boot and warranty bit zero; the owner confirmed
+Settings, nearby Wi-Fi discovery and camera preview work.
 
 ## Port and recovery requirements
 
