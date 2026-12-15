@@ -5,12 +5,18 @@
 - Codename: `beyond2lte`.
 - SoC: Samsung Exynos 9820.
 - Architecture: AArch64.
-- Project status: stock restore baseline tested; no native kernel selected or NixOS image tested.
+- Project status: stock restore baseline tested; native kernel source recommended
+  for an offline build, with no Samsung NixOS build or native boot yet verified.
 - Recovery status: physical Download Mode and same-build stock OS restore tested;
   recovery from NixOS or changed userdata remains untested.
 
 See the [stock recovery rehearsal](stock-recovery.md) for the exact firmware,
 regional match, host-tool review, successful Android/hardware checks and limits.
+
+The [native kernel research](kernel-research.md) recommends a pinned Omnipha
+Exynos 9820 source tree for the first offline NixOS build. It records the
+secondary U-Boot/UEFI path, required configuration changes, reported hardware
+support and the remaining 8 GB board/recovery checks. No custom boot is authorized.
 
 ## Read-only inspection, 15 December 2026
 
@@ -63,8 +69,8 @@ Use the S10+ device definition. S10 (`beyond1lte`) and S10e (`beyond0lte`) work
 may be useful for shared Exynos drivers, but their device trees and images must
 not be assumed compatible with this phone.
 
-Before selecting an installation method, record the phone's firmware and
-bootloader state and inspect the current native Linux port for this exact model.
+Before selecting an installation method, complete the boot-chain and
+exact-device checks identified in the [kernel research](kernel-research.md).
 Samsung's download/recovery workflow needs its own implementation; do not copy
 Pixel fastboot or partition instructions into this target.
 
@@ -73,7 +79,7 @@ kernel and boot-image recipe validated for SM-G975F. A mainline kernel running
 Android is useful driver research, but does not itself demonstrate native NixOS
 support.
 
-References to inspect:
+Additional references:
 
 - [LineageOS device information](https://wiki.lineageos.org/devices/beyond2lte/)
 - [postmarketOS S10+ device information](https://wiki.postmarketos.org/wiki/Samsung_Galaxy_S10%2B_(samsung-beyond2lte))

@@ -28,8 +28,10 @@ The Samsung SM-G975F completed a [same-build stock OS restore
 rehearsal](devices/samsung-beyond2lte/stock-recovery.md) on 15 December 2026
 using this Mac and firmware `G975FXXSGHWC2`. Android 12 boots with a locked
 bootloader, green verified boot and warranty bit zero. Settings, nearby Wi-Fi
-discovery and camera preview work. There is no Samsung kernel selection,
-NixOS build output or verified native boot; recovery from NixOS remains untested.
+discovery and camera preview work. [Native kernel research](devices/samsung-beyond2lte/kernel-research.md)
+recommends a pinned Omnipha Exynos 9820 tree for an offline NixOS build.
+There is no Samsung NixOS build output or verified native boot; recovery from
+NixOS remains untested.
 
 ## Recorded Pixel milestones
 
@@ -174,7 +176,8 @@ Changes to `main` go through PRs and squash merges use the PR title.
 ## Porting milestones
 
 The Pixel has completed several of these steps in the recorded experiments;
-Samsung has completed device inspection and a limited stock restore rehearsal.
+Samsung has completed device inspection, a limited stock restore rehearsal
+and native kernel source research.
 Recovery and hardware verification must be established separately for each phone.
 
 1. Record each device's exact model, bootloader state and firmware version;
