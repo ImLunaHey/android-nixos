@@ -5,8 +5,28 @@
 - Codename: `beyond2lte`.
 - SoC: Samsung Exynos 9820.
 - Architecture: AArch64.
-- Project status: awaiting hardware; no kernel selected or image tested.
+- Project status: hardware available for inspection; no kernel selected or image tested.
 - Recovery status: unverified; Download Mode and stock restore rehearsal pending.
+
+## Initial USB observation, 15 December 2026
+
+The owner connected the S10+ to the Mac. A read-only macOS USB registry
+query detected `SAMSUNG_Android`, vendor `SAMSUNG`, USB VID:PID `04e8:6860`.
+ADB listed no devices. This generic USB identity does not confirm SM-G975F,
+the installed firmware, bootloader lock state or Download Mode support.
+No serial numbers or other unique identifiers are recorded here.
+
+The owner reports a damaged screen: the display is visible and touch mostly
+works. Confirm that recovery/download prompts can be read and operated
+before relying on those paths. USB debugging setup is still in progress.
+
+The next read-only step is to confirm the model, product codename, firmware,
+bootloader revision and battery state through Android settings or an
+owner-authorized ADB connection. Stock firmware preparation and physical
+recovery entry checks follow exact-model confirmation. This inspection did
+not reboot, unlock, flash or write to the phone.
+
+## Port and recovery requirements
 
 Follow the [recovery requirements](../../docs/recovery.md). Preserve Samsung's
 bootloader, partition table and EFS/calibration data. Establish an exact-model

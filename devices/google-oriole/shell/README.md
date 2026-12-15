@@ -1,5 +1,20 @@
 # Oriole launcher and PIN renderer
 
+## Source and installed versions
+
+The physical installation records below cover the launcher/PIN and saved
+Wi-Fi updates on 13 December 2026. The current `oriole-shell` package also
+applies the [connected application/sleep extension](connected.md) and the
+[display-wake correction](../display-wake-reset.md). Those additional
+changes are not established as a working installed upgrade.
+
+The installed saved-Wi-Fi build suffered a display-wake reset. A separate
+display-only RAM candidate produced one verified idle wake, followed by
+an unexplained return to Fastboot. Offline checks do not establish its
+long-term hardware stability. Onboard camera capture remains unverified.
+
+## Layout and PIN behavior
+
 The paired native process already owns DRM, touch, sleep, storage checks
 and the watchdog. The installed December 13 seed has no layout reader.
 This separate `oriole-shell` variant adds one. The original seed build and
